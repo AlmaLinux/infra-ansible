@@ -74,6 +74,11 @@ wordpress_valkey_maxmemory: 256mb
 # currency, payments, launching it) is set up in wp-admin, and updates are
 # WordPress's to apply.
 wordpress_woocommerce: false
+# The address WooCommerce's mail comes from (Settings > Emails), set back on
+# each run if changed in wp-admin. Blank leaves it to wp-admin, where it
+# starts as the admin's address. A relay like SES only sends from domains it
+# has verified.
+wordpress_woocommerce_email_from: ''
 
 # OpenID Connect sign-in through the OpenID Connect Generic Client plugin
 # (daggerhart-openid-connect-generic), configured from wp-config.php. Off
@@ -89,6 +94,15 @@ wordpress_oidc_scope: openid email profile
 # button: a button on the password form | auto: wp-login.php goes straight to
 # the provider, which leaves no way to reach a local account from the UI
 wordpress_oidc_login_type: button
+
+# Outgoing mail. WordPress sends with PHP's mail(), which hands each message
+# to sendmail - here a postfix listening on loopback only, which queues it and
+# relays it, logged in over verified TLS, to this smarthost (Amazon SES's
+# SMTP endpoint, say). Blank installs nothing, and WordPress cannot send mail.
+wordpress_mail_relay_host: ''  # e.g. email-smtp.us-east-1.amazonaws.com
+wordpress_mail_relay_port: 587
+wordpress_mail_relay_user: ''
+wordpress_mail_relay_password: ''
 
 # Certbot authentication method: http | dns_route53 | dns_cloudflare
 wordpress_certbot_auth: http

@@ -25,6 +25,15 @@ wordpress_oidc_client_secret:
   "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infra/shop:oidc_client_secret',
   token=lookup('env', 'VAULT_TOKEN'), url=secrets_url) }}"
 
+wordpress_mail_relay_host: email-smtp.us-east-1.amazonaws.com
+wordpress_mail_relay_user:
+  "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infra/shop:ses_smtp_user',
+  token=lookup('env', 'VAULT_TOKEN'), url=secrets_url) }}"
+wordpress_mail_relay_password:
+  "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infra/shop:ses_smtp_password',
+  token=lookup('env', 'VAULT_TOKEN'), url=secrets_url) }}"
+wordpress_woocommerce_email_from: shop@almalinux.org
+
 # Database: the server is geerlingguy.mysql's, the credentials are the app's.
 # That role defaults mysql_hide_passwords to false, which prints the root
 # password and every user password in the task output of an ordinary run.

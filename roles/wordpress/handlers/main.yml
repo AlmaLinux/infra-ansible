@@ -14,6 +14,18 @@
     name: valkey.service
     state: restarted
 
+# A full stop and start: inet_interfaces is only read then
+- name: Restart postfix
+  ansible.builtin.systemd_service:
+    name: postfix.service
+    state: restarted
+
+# Enough for the relay credentials: new smtp processes read them afresh
+- name: Reload postfix
+  ansible.builtin.systemd_service:
+    name: postfix.service
+    state: reloaded
+
 - name: Reload nginx
   ansible.builtin.systemd_service:
     name: nginx.service

@@ -175,6 +175,10 @@
   ansible.builtin.include_tasks: object-cache.yml
   when: wordpress_object_cache
 
+- name: Mail
+  ansible.builtin.include_tasks: mail.yml
+  when: wordpress_mail_relay_host | length > 0
+
 - name: Install WP-Cron units
   ansible.builtin.template:
     src: "systemd/{{ item }}.j2"
