@@ -13,6 +13,13 @@ gitea_extra_domains: []
 # Git pushes and LFS uploads can be large
 gitea_client_max_body_size: 512M
 
+# Repository views that need a signed-in session; anonymous visitors are
+# redirected to the login page. Each entry is a regex alternative matched
+# against the path after /<owner>/<repo>/, e.g. "blame" or "src/commit".
+# Forgejo's own REQUIRE_SIGNIN_VIEW is all-or-nothing (it also blocks
+# anonymous clones), so nginx enforces this instead. Empty disables it.
+gitea_signin_required_paths: []
+
 # Certbot authentication method: http | dns_route53 | dns_cloudflare
 gitea_certbot_auth: http
 gitea_cloudflare_propagation_seconds: 30

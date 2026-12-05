@@ -66,6 +66,51 @@ server {
         proxy_pass http://gitea_backend;
     }
 
+{% if gitea_signin_required_paths %}
+{%   set _session_cookie = gitea_config.sections.get('session', {}).get('COOKIE_NAME', 'session') %}
+    # Ask Forgejo whether the request carries a signed-in session.
+    # /user/stopwatches is a sign-in-only route: 200 when signed in, 303 to
+    # /user/login otherwise. auth_request only understands 2xx/401/403, so
+    # the 303 is turned into a 401.
+    location = /_forgejo_signed_in {
+        internal;
+        proxy_pass http://gitea_backend/user/stopwatches;
+        proxy_pass_request_body off;
+        # Any proxy_set_header here drops the server-level ones, so repeat them
+        proxy_set_header Content-Length "";
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_intercept_errors on;
+        error_page 303 = @forgejo_anonymous;
+    }
+
+    location @forgejo_anonymous {
+        return 401;
+    }
+
+    location @forgejo_login {
+        return 302 /user/login?redirect_to=$request_uri;
+    }
+
+    # Expensive repository views (diffs, history, blame): sign-in required
+    location ~ ^/[^/]+/[^/]+/({{ gitea_signin_required_paths | join('|') }})(/|$) {
+        # No session cookie means not signed in; don't bother asking Forgejo
+        if ($cookie_{{ _session_cookie }} = "") {
+            return 302 /user/login?redirect_to=$request_uri;
+        }
+        auth_request /_forgejo_signed_in;
+        error_page 401 = @forgejo_login;
+
+        proxy_buffers 256 16k;
+        proxy_buffer_size 16k;
+        proxy_read_timeout 600s;
+        proxy_pass http://gitea_backend;
+    }
+
+{% endif %}
     location / {
         proxy_buffers 256 16k;
         proxy_buffer_size 16k;
