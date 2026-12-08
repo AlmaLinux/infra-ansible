@@ -8,6 +8,16 @@ gitea_version: 15.0.12
 gitea_database: mysql
 gitea_hostname: git.almalinux.org
 
+# Scrapers walking commit diffs, history and blame (mostly almalinux/kernel)
+# pin the CPU with git processes; require sign-in for those views.
+gitea_signin_required_paths:
+  - commit
+  - commits
+  - blame
+  - compare
+  - graph
+  - activity
+
 mysql_root_password:
   "{{ lookup('community.hashi_vault.hashi_vault', 'kv/data/infra/{% if staging %}stg/{% endif %}gitea:mysql_root_password',
   token=lookup('env', 'VAULT_TOKEN'), url=secrets_url) }}"
