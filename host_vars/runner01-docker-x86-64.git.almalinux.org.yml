@@ -6,3 +6,4 @@
 forgejo_runner_orgs:
   - almalinux
   - autopatch
+  - rpms
