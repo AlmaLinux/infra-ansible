@@ -18,7 +18,7 @@
   vars:
     tailscale_up_skip: "{{ tailscale_connected and not tailscale_reauth }}"
   ansible.builtin.include_role:
-    name: artis3n.tailscale
+    name: artis3n.tailscale.machine
 
 # artis3n.tailscale only registers these when it runs `tailscale up`, and
 # roles/keycloak builds its cluster IP list from them
