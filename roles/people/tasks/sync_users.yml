@@ -1,4 +1,9 @@
 ---
+# imported, not included, so it carries the people-sync tags
+- name: Get the IPA admin password
+  ansible.builtin.import_role:
+    name: ipa_credentials
+
 # Build the IPA membership filter:
 #   (& posixAccount  <every required group memberOf>  (| <any-of memberOf>) )
 - name: Build LDAP membership filter
