@@ -4,6 +4,7 @@
     - shop
   roles:
     - common
+    - ipa_client
     - geerlingguy.mysql
     - wordpress
     - community.zabbix.zabbix_agent
