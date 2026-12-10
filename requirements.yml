@@ -7,11 +7,14 @@ collections:
     - name: community.zabbix
       version: ">=4.1.1"
     - name: community.general
+    # the standalone artis3n.tailscale role renders an empty tag list as the
+    # literal string "None" in `tailscale up` under ansible >= 2.19
+    - name: artis3n.tailscale
+      version: ">=1.0.0"
     - name: middleware_automation.keycloak
       version: ">=3.0.1"
 
 roles:
-    - name: artis3n.tailscale
     - name: ansible-modules-hashivault
       src: git+https://github.com/TerryHowe/ansible-modules-hashivault.git
     - name: geerlingguy.postgresql
