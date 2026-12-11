@@ -44,4 +44,4 @@ jobs:
       - name: Run ansible-lint
         shell: bash
         working-directory: ${{ github.workspace }}
-        run: /venv/bin/ansible-lint --exclude ${HOME}/.ansible/roles/ --exclude ${HOME}/.ansible/collections/ --offline
+        run: /venv/bin/ansible-lint --exclude ${HOME}/.ansible/roles/ --exclude ${HOME}/.ansible/collections/ --offline --project-dir .
