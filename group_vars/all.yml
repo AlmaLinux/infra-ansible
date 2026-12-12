@@ -32,8 +32,8 @@ common_packages:
 # common headscale/tailscale client vars
 # don't use authkey as part of the state, so we don't have to always pass them
 auth_key_in_state: false
-# value of default here doesn't matter
-tailscale_authkey: "{{ lookup('env', 'TAILSCALE_KEY', default='alma') }}"
+# only needed when a node has to join or re-key; roles/tailscale checks for it
+tailscale_authkey: "{{ lookup('env', 'TAILSCALE_KEY') }}"
 tailscale_args:
   "--reset --hostname {{ inventory_hostname }}
   --login-server='{{ lookup('community.hashi_vault.hashi_vault',
