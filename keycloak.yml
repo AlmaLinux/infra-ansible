@@ -1,20 +1,15 @@
 ---
-- name: Check required vars and bootstrap var
+- name: Check required vars
   hosts: localhost
   tasks:
-    - name: Are we bootstrapping?
-      ansible.builtin.pause:
-        prompt: "Are you really trying to bootstrap the cluster?  Press enter to continue or Ctrl-C to exit"
-      when: keycloak_mariadb_galera_bootstrap is defined and keycloak_mariadb_galera_bootstrap
-
+    # IPA credentials are not checked here: ipa_client asks for the password
+    # only when it enrolls a host, or reads IPA_PASSWORD if it is exported
     - name: Check if var is set - {{ item }}
       ansible.builtin.assert:
         that: "{{ lookup('env', item) | length > 0 }}"
         fail_msg: "{{ item }} is not set"
       loop:
         - VAULT_TOKEN
-        - IPA_USER
-        - IPA_PASSWORD
 
 - name: Gather facts from all hosts in group
   vars:
@@ -31,7 +26,8 @@
       run_once: true
 
 - name: Configure keycloak servers
-  # all groups/hosts listed here will be part of the galera/keycloak cluster
+  # all groups/hosts listed here will be part of the keycloak cluster, and the
+  # first host in the group is the MariaDB primary (keycloak_mariadb_primary);
   # be careful if adding new hosts/groups that this is the desired outcome
   vars:
     keycloak_host_group: keycloak

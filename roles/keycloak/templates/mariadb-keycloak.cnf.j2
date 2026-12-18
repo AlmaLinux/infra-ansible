@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+[mariadb]
+bind-address = {{ keycloak_tailscale_address }}
+port = {{ keycloak_mariadb_port }}
+skip-name-resolve = ON
+max_connections = {{ keycloak_mariadb_max_connections }}
+innodb_buffer_pool_size = {{ keycloak_mariadb_innodb_buffer_pool_size }}
+character_set_server = {{ keycloak_mariadb_character_set }}
+collation_server = {{ keycloak_mariadb_collation }}
+
+# Replication: {{ keycloak_mariadb_primary }} is the writable primary, every
+# other node is a read-only replica.  Every node keeps a binary log of what it
+# applies (log_slave_updates) so any replica can be promoted.
+server_id = {{ keycloak_mariadb_server_id }}
+log_bin = keycloak-bin
+relay_log = keycloak-relay-bin
+binlog_format = ROW
+log_slave_updates = ON
+gtid_strict_mode = ON
+sync_binlog = 1
+binlog_expire_logs_seconds = {{ keycloak_mariadb_binlog_expire_seconds }}
+read_only = {{ 'OFF' if keycloak_mariadb_is_primary | bool else 'ON' }}
+
+# Semi-synchronous replication, enabled on both sides on every node so that
+# promotion needs no config change.  The primary falls back to asynchronous
+# replication as soon as no replica is connected rather than stalling writes.
+rpl_semi_sync_master_enabled = ON
+rpl_semi_sync_slave_enabled = ON
+rpl_semi_sync_master_wait_no_slave = OFF

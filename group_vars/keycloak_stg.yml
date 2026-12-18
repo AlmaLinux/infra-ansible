@@ -10,56 +10,53 @@ firewalld_extra_allow_ports:
   - "443/tcp"
 
 sysctl_overwrite:
-  # Enable IPv4 traffic forwarding, needed for podman (mariadb galera cluster)
-  net.ipv4.ip_forward: 1
+  # MariaDB and Keycloak bind to the tailscale address, which may not exist yet
+  # when they start at boot
+  net.ipv4.ip_nonlocal_bind: 1
 
-keycloak_mariadb_version: 11.4
 keycloak_mariadb_user: keycloak
 keycloak_mariadb_password: "{{ lookup('community.hashi_vault.hashi_vault', '{{ hashi_vault_path }}:keycloak_mariadb_password',
   token=lookup('env', 'VAULT_TOKEN'), url=secrets_url, errors='warn') | default('') }}"
 keycloak_mariadb_database: keycloak
-keycloak_mariadb_galera_root_password: "{{ lookup('community.hashi_vault.hashi_vault', '{{ hashi_vault_path }}:keycloak_mariadb_galera_root_password',
-  token=lookup('env', 'VAULT_TOKEN'), url=secrets_url, errors='warn') | default('') }}"
-keycloak_mariadb_galera_mariabackup_user: keycloak_mariabackup_user
-keycloak_mariadb_galera_mariabackup_password: "{{ lookup('community.hashi_vault.hashi_vault',
-  '{{ hashi_vault_path }}:keycloak_mariadb_galera_mariabackup_password',
-  token=lookup('env', 'VAULT_TOKEN'), url=secrets_url, errors='warn') | default('') }}"
 keycloak_mariadb_replication_user: keycloak_replication_user
 keycloak_mariadb_replication_password: "{{ lookup('community.hashi_vault.hashi_vault', '{{ hashi_vault_path }}:keycloak_mariadb_replication_password',
   token=lookup('env', 'VAULT_TOKEN'), url=secrets_url, errors='warn') | default('') }}"
-keycloak_mariadb_galera_cluster_address: gcomm://{% for ip in headscale_ips %}{{ ip }}:4567{{ ',' if not loop.last }}{% endfor %}
-keycloak_mariadb_extra_flags: --wsrep_provider_options=ist.recv_addr={{ headscale_address }}:4568;ist.recv_bind=0.0.0.0:4568
-  --wsrep_node_incoming_address={{ headscale_address }} --wsrep_sst_receive_address={{ headscale_address }}
-keycloak_mariadb_galera_ports:
-  - 127.0.0.1:3306:3306
-  - 4444:4444
-  - 4567:4567
-  - 4568:4568
+keycloak_mariadb_backup_user: keycloak_mariabackup_user
+# vault key name kept from the Galera setup
+keycloak_mariadb_backup_password: "{{ lookup('community.hashi_vault.hashi_vault',
+  '{{ hashi_vault_path }}:keycloak_mariadb_galera_mariabackup_password',
+  token=lookup('env', 'VAULT_TOKEN'), url=secrets_url, errors='warn') | default('') }}"
 
 rhbk_enable: false
+keycloak_quarkus_version: 26.8.3
+# Keycloak supports OpenJDK 21 and 25 (the collection defaults to 21)
+keycloak_quarkus_jvm_package: java-25-openjdk-headless
 keycloak_quarkus_ha_enabled: true
 keycloak_quarkus_db_enabled: true
 keycloak_quarkus_metrics_enabled: true
 keycloak_quarkus_db_engine: mariadb
+keycloak_quarkus_db_url: "jdbc:mariadb://{{ keycloak_mariadb_primary_address }}:{{ keycloak_mariadb_port }}/{{ keycloak_mariadb_database }}"
 keycloak_quarkus_db_user: "{{ keycloak_mariadb_user }}"
 keycloak_quarkus_db_pass: "{{ keycloak_mariadb_password }}"
 keycloak_quarkus_bootstrap_admin_password: "{{ lookup('community.hashi_vault.hashi_vault',
   '{{ hashi_vault_path }}:keycloak_quarkus_bootstrap_admin_password',
   token=lookup('env', 'VAULT_TOKEN'), url=secrets_url, errors='warn') | default('') }}"
-keycloak_quarkus_version: 26.2.0
-keycloak_quarkus_jdbc_engine: mariadb
 keycloak_quarkus_hostname: stg.id.almalinux.org
-keycloak_quarkus_health_check_url: http://localhost:{{ keycloak_quarkus_http_port }}/realms/master/.well-known/openid-configuration
 keycloak_quarkus_proxy_headers: xforwarded
 keycloak_quarkus_http_relative_path: /
 keycloak_quarkus_transaction_xa_enabled: false
-keycloak_quarkus_proxy_mode: edge
-keycloak_quarkus_java_opts: -Djgroups.external_addr={{ tailscale_address }} -Djgroups.bind.address={{ tailscale_address }}
+# Cluster traffic goes over tailscale; nodes find each other through the
+# database (Keycloak's default jdbc-ping stack)
+keycloak_quarkus_jgroups_bind_address: "{{ keycloak_tailscale_address }}"
+keycloak_quarkus_cache_embedded_properties: "cache-embedded-node-name={{ inventory_hostname }}"
+# no load balancer in front of Caddy reads the route
+# (the option is deprecated as of 26.8)
+keycloak_quarkus_spi_sticky_session_encoder_infinispan_should_attach_route: false
+# MariaDB shares the hosts (its buffer pool takes 25% of RAM)
+keycloak_quarkus_java_heap_opts: "-XX:InitialRAMPercentage=25 -XX:MaxRAMPercentage=40"
 keycloak_quarkus_systemd_wait_for_port: false
-
+# also covers starting before tailscale or the database is reachable at boot
+keycloak_quarkus_service_restart_on_failure: true
 # run health checks against localhost since we are running a cluster
-keycloak_quarkus_dest: /opt/keycloak
-keycloak_quarkus_installdir: "{{ keycloak_quarkus_dest }}/keycloak-{{ keycloak_quarkus_version }}"
-keycloak_quarkus_home: "{{ keycloak_quarkus_installdir }}"
-keycloak_quarkus_config_dir: "{{ keycloak_quarkus_home }}/conf"
-# end health check URL config
+keycloak_quarkus_health_check_url: http://localhost:9000/health/ready
+keycloak_quarkus_restart_health_check_retries: 60

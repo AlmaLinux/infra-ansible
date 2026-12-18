@@ -1,1 +1,30 @@
 keycloak_certbot_ssl: false
+
+# OpenJDK packages to remove once Keycloak runs on keycloak_quarkus_jvm_package
+keycloak_old_jvm_packages: "{{ ['java-17-openjdk-headless', 'java-21-openjdk-headless', 'java-25-openjdk-headless']
+  | reject('equalto', keycloak_quarkus_jvm_package | default('java-21-openjdk-headless')) | list }}"
+
+# MariaDB runs on every Keycloak host: one writable primary, the rest read-only
+# replicas (semi-synchronous, GTID based).  Keycloak on every node connects to
+# the primary over tailscale.
+keycloak_mariadb_primary: "{{ groups[keycloak_host_group] | first }}"
+keycloak_mariadb_is_primary: "{{ inventory_hostname == keycloak_mariadb_primary }}"
+# Must be unique across the replication topology.  It comes from the host's
+# position in the inventory group, so keep the group's order stable.
+keycloak_mariadb_server_id: "{{ groups[keycloak_host_group].index(inventory_hostname) + 1 }}"
+keycloak_mariadb_packages:
+  - mariadb11.8
+  - mariadb11.8-server
+  - mariadb11.8-backup
+  # for the ansible.mariadb modules
+  - python3-PyMySQL
+keycloak_mariadb_socket: /var/lib/mysql/mysql.sock
+keycloak_mariadb_port: 3306
+# Application and replication accounts may only connect from the tailnet
+# (tailscale addresses are 100.64.0.0/10)
+keycloak_mariadb_client_host: 100.64.0.0/255.192.0.0
+keycloak_mariadb_max_connections: 500
+keycloak_mariadb_innodb_buffer_pool_size: "{{ (ansible_facts['memtotal_mb'] * 0.25) | int }}M"
+keycloak_mariadb_binlog_expire_seconds: 604800
+keycloak_mariadb_character_set: utf8mb4
+keycloak_mariadb_collation: utf8mb4_unicode_ci

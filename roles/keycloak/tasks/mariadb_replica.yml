@@ -1,0 +1,95 @@
+---
+- name: Check replication status
+  ansible.mariadb.mariadb_query:
+    login_unix_socket: "{{ keycloak_mariadb_socket }}"
+    query: SHOW SLAVE STATUS
+  register: keycloak_mariadb_slave_status
+  changed_when: false
+
+# A replica that has never been configured copies the Keycloak database from the
+# primary, including the GTID position the copy corresponds to, then replicates
+# from there.  To rebuild a broken replica: STOP SLAVE; RESET SLAVE ALL; then
+# re-run the playbook for that host.
+- name: Copy the database from the primary and start replicating
+  when: keycloak_mariadb_slave_status.query_result[0] | length == 0
+  block:
+    - name: Write temporary credentials for the copy
+      ansible.builtin.copy:
+        dest: /root/.keycloak-mariadb-seed.cnf
+        content: |
+          [client]
+          user={{ keycloak_mariadb_backup_user }}
+          password={{ keycloak_mariadb_backup_password }}
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    # anything this node logged before joining must not be mixed with the
+    # primary's GTIDs
+    - name: Clear this replica's binary log
+      ansible.mariadb.mariadb_query:
+        login_unix_socket: "{{ keycloak_mariadb_socket }}"
+        query: RESET MASTER
+
+    # --gtid --master-data=1 makes the dump set gtid_slave_pos; the load is kept
+    # out of this node's binary log
+    - name: Copy the Keycloak database from the primary
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail &&
+          mariadb-dump --defaults-extra-file=/root/.keycloak-mariadb-seed.cnf
+          --host={{ keycloak_mariadb_primary_address }} --port={{ keycloak_mariadb_port }}
+          --single-transaction --gtid --master-data=1
+          --databases {{ keycloak_mariadb_database }}
+          | mariadb --init-command='SET SESSION sql_log_bin=0'
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Read the replication position of the copy
+      ansible.mariadb.mariadb_query:
+        login_unix_socket: "{{ keycloak_mariadb_socket }}"
+        query: SELECT @@GLOBAL.gtid_slave_pos AS pos
+      register: keycloak_mariadb_gtid_slave_pos
+      changed_when: false
+
+    # an empty position would replay the primary's binary log from the start
+    - name: Check that the copy set a replication position
+      ansible.builtin.assert:
+        that: keycloak_mariadb_gtid_slave_pos.query_result[0][0].pos | length > 0
+        fail_msg: The dump did not set gtid_slave_pos; not starting replication
+
+    - name: Point this replica at the primary
+      ansible.mariadb.mariadb_query:
+        login_unix_socket: "{{ keycloak_mariadb_socket }}"
+        query: >-
+          CHANGE MASTER TO MASTER_HOST=%(host)s, MASTER_PORT={{ keycloak_mariadb_port | int }},
+          MASTER_USER=%(user)s, MASTER_PASSWORD=%(password)s, MASTER_USE_GTID=slave_pos
+        named_args:
+          host: "{{ keycloak_mariadb_primary_address }}"
+          user: "{{ keycloak_mariadb_replication_user }}"
+          password: "{{ keycloak_mariadb_replication_password }}"
+      no_log: true
+
+    - name: Start replication
+      ansible.mariadb.mariadb_query:
+        login_unix_socket: "{{ keycloak_mariadb_socket }}"
+        query: START SLAVE
+
+  always:
+    - name: Remove temporary credentials
+      ansible.builtin.file:
+        path: /root/.keycloak-mariadb-seed.cnf
+        state: absent
+
+- name: Wait for replication to be running
+  ansible.mariadb.mariadb_query:
+    login_unix_socket: "{{ keycloak_mariadb_socket }}"
+    query: SHOW SLAVE STATUS
+  register: keycloak_mariadb_replication
+  until:
+    - (keycloak_mariadb_replication.query_result[0] | first | default({})).Slave_IO_Running | default('') == 'Yes'
+    - (keycloak_mariadb_replication.query_result[0] | first | default({})).Slave_SQL_Running | default('') == 'Yes'
+  retries: 30
+  delay: 5
+  changed_when: false
