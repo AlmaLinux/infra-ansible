@@ -4,7 +4,7 @@
     host: copr.fedorainfracloud.org
     state: enabled
     name: "@caddy/caddy"
-    chroot: epel-9-x86_64
+    chroot: "epel-{{ ansible_facts['distribution_major_version'] }}-{{ ansible_facts['architecture'] }}"
 
 - name: Install caddy
   ansible.builtin.package:

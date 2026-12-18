@@ -1,0 +1,61 @@
+---
+- name: Install MariaDB
+  ansible.builtin.dnf:
+    name: "{{ keycloak_mariadb_packages }}"
+    state: present
+
+- name: Configure MariaDB for Keycloak
+  ansible.builtin.template:
+    src: mariadb-keycloak.cnf.j2
+    dest: /etc/my.cnf.d/keycloak.cnf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart mariadb
+
+- name: Apply MariaDB configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Start and enable MariaDB
+  ansible.builtin.systemd_service:
+    name: mariadb
+    state: started
+    enabled: true
+
+# Accounts are managed on every node independently and kept out of the binary
+# log, so a replica never receives (and conflicts with) a CREATE USER it
+# already has, and a promoted replica already has every account.
+- name: Create MariaDB accounts
+  ansible.mariadb.mariadb_user:
+    login_unix_socket: "{{ keycloak_mariadb_socket }}"
+    name: "{{ item.name }}"
+    host: "{{ keycloak_mariadb_client_host }}"
+    password: "{{ item.password }}"
+    priv: "{{ item.priv }}"
+    session_vars:
+      sql_log_bin: 0
+    state: present
+  loop:
+    - name: "{{ keycloak_mariadb_user }}"
+      password: "{{ keycloak_mariadb_password }}"
+      priv: "{{ keycloak_mariadb_database }}.*:ALL"
+    - name: "{{ keycloak_mariadb_replication_user }}"
+      password: "{{ keycloak_mariadb_replication_password }}"
+      priv: "*.*:REPLICATION SLAVE"
+    # used by replicas to copy the database from the primary when they join
+    - name: "{{ keycloak_mariadb_backup_user }}"
+      password: "{{ keycloak_mariadb_backup_password }}"
+      priv: "*.*:SELECT,LOCK TABLES,SHOW VIEW,TRIGGER,RELOAD,BINLOG MONITOR"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+# Replicas get the database from the primary when they join (mariadb_replica.yml)
+- name: Create the Keycloak database
+  ansible.mariadb.mariadb_db:
+    login_unix_socket: "{{ keycloak_mariadb_socket }}"
+    name: "{{ keycloak_mariadb_database }}"
+    encoding: "{{ keycloak_mariadb_character_set }}"
+    collation: "{{ keycloak_mariadb_collation }}"
+    state: present
+  when: keycloak_mariadb_is_primary | bool

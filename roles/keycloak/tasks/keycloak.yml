@@ -9,6 +9,13 @@
   ansible.builtin.include_role:
     name: middleware_automation.keycloak.keycloak_quarkus
 
+# The collection flushes its handlers before returning, so Keycloak has already
+# been restarted on keycloak_quarkus_jvm_package's JAVA_HOME
+- name: Remove other OpenJDK versions
+  ansible.builtin.dnf:
+    name: "{{ keycloak_old_jvm_packages }}"
+    state: absent
+
 - name: Clone almalinux theme from git
   ansible.builtin.git:
     repo: git@github.com:AlmaLinux/almalinux-keycloak-theme.git
@@ -34,4 +41,4 @@
   ansible.builtin.include_role:
     name: middleware_automation.keycloak.keycloak_quarkus
     tasks_from: restart/serial
-  when: keycloak_theme_updated
+  when: keycloak_theme_updated is changed # noqa: no-handler

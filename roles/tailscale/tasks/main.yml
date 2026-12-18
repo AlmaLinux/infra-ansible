@@ -14,11 +14,25 @@
     tailscale_connected:
       "{{ tailscale_status_check.rc == 0 and (tailscale_status_check.stdout | from_json).Self.Online | default(false) }}"
 
+# Fail before anything is installed, and with a message that names the env var:
+# without a key `tailscale up` only fails later, with its output hidden by no_log
+- name: Check that a pre-auth key was given
+  vars:
+    tailscale_up_reason:
+      "{{ 'TAILSCALE_REAUTH is set' if tailscale_reauth else inventory_hostname ~ ' is not connected to the tailnet' }}"
+  ansible.builtin.assert:
+    that: tailscale_authkey | trim | length > 0
+    fail_msg: >-
+      {{ tailscale_up_reason }}, so `tailscale up` needs a pre-auth key:
+      export TAILSCALE_KEY and re-run.
+    quiet: true
+  when: not tailscale_connected or tailscale_reauth
+
 - name: Configure tailscale
   vars:
     tailscale_up_skip: "{{ tailscale_connected and not tailscale_reauth }}"
   ansible.builtin.include_role:
-    name: artis3n.tailscale
+    name: artis3n.tailscale.machine
 
 # artis3n.tailscale only registers these when it runs `tailscale up`, and
 # roles/keycloak builds its cluster IP list from them
