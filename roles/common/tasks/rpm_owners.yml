@@ -1,0 +1,30 @@
+---
+# rpm --restore puts back the owner, group, mode and file capabilities that a
+# package declares for its files.  It only runs for packages in
+# common_rpm_owner_fixes whose files have the wrong owner or group.
+- name: Check owners of packaged files
+  ansible.builtin.command:
+    argv: [rpm, --verify, --nofiledigest, --nosize, --nomtime, --nolinkto, --nordev, "{{ item }}"]
+  loop: "{{ common_rpm_owner_fixes.keys() | list }}"
+  register: common_rpm_owner_check
+  changed_when: false
+  # rpm exits non-zero for any difference, or when the package isn't installed
+  failed_when: false
+
+- name: Restore owners of packaged files
+  ansible.builtin.command:
+    argv: [rpm, --restore, "{{ item.item }}"]
+  loop: "{{ common_rpm_owner_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  # the 6th and 7th columns of rpm --verify are the owner and group checks
+  when: item.stdout_lines | select('match', '^.{5}(U.|.G)') | list | length > 0
+  register: common_rpm_owner_restore
+  changed_when: true
+
+- name: Restart services whose files were restored
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop: "{{ common_rpm_owner_restore.results | selectattr('changed') | map(attribute='item.item')
+    | map('extract', common_rpm_owner_fixes) | unique }}"

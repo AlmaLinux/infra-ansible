@@ -1,1 +1,11 @@
 whitelist_ips: [] # noqa var-naming[no-role-prefix]
+
+# Packages whose files may be owned by the wrong user, and the service to
+# restart once tasks/rpm_owners.yml fixes them.  The AlmaLinux 10.3 AWS images
+# built in December 2026 ship these root-owned instead of owned by sssd/chrony,
+# so sssd (which now runs as the sssd user) can't start, and chronyd can't save
+# its drift file.  sssd.service is skipped on hosts without an sssd config.
+common_rpm_owner_fixes:
+  chrony: chronyd
+  sssd-common: sssd
+  sssd-krb5-common: sssd

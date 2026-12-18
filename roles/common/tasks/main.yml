@@ -34,6 +34,7 @@
   tags:
     - repos
 
+- ansible.builtin.import_tasks: rpm_owners.yml # noqa name[missing]
 - ansible.builtin.import_tasks: users.yml # noqa name[missing]
 - ansible.builtin.import_tasks: firewalld.yml # noqa name[missing]
 - ansible.builtin.import_tasks: packages.yml # noqa name[missing]
