@@ -1,0 +1,86 @@
+---
+- name: Check the mail relay is configured
+  ansible.builtin.assert:
+    that:
+      - wordpress_mail_relay_user | length > 0
+      - wordpress_mail_relay_password | length > 0
+    fail_msg: wordpress_mail_relay_user and wordpress_mail_relay_password must be set when wordpress_mail_relay_host is
+    quiet: true
+  tags:
+    - mail
+
+- name: Install postfix
+  ansible.builtin.dnf:
+    name:
+      - postfix
+      # SASL's PLAIN and LOGIN mechanisms. Without them postfix has nothing to
+      # log in to the relay with, and every message defers with "SASL
+      # authentication failed; no mechanism available".
+      - cyrus-sasl-plain
+    state: present
+  tags:
+    - mail
+
+- name: Write the relay credentials
+  # texthash, so there is no postmap step and no table type to get right - EL9
+  # builds hash: tables and EL10 lmdb: ones. The smtp client opens the file as
+  # root before dropping privileges, so it can be root's alone.
+  ansible.builtin.copy:
+    dest: /etc/postfix/sasl_passwd
+    # Keyed exactly as relayhost is written, which is what postfix looks up
+    content: "[{{ wordpress_mail_relay_host }}]:{{ wordpress_mail_relay_port }} {{ wordpress_mail_relay_user }}:{{ wordpress_mail_relay_password }}\n"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Reload postfix
+  tags:
+    - mail
+
+- name: Configure postfix
+  # A setting at a time rather than a templated main.cf: the rest of the file
+  # is the distro's paths and table types, which differ between EL releases.
+  ansible.builtin.lineinfile:
+    path: /etc/postfix/main.cf
+    regexp: '^\s*{{ item.key }}\s*='
+    line: "{{ item.key }} = {{ item.value }}"
+  loop: "{{ _wordpress_postfix_main | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    _wordpress_postfix_main:
+      # Only this host's own mail. PHP submits through sendmail, not SMTP, and
+      # nothing beyond loopback can reach postfix to use it as a relay.
+      inet_interfaces: loopback-only
+      # In brackets: straight to that host, without looking up MX records
+      relayhost: "[{{ wordpress_mail_relay_host }}]:{{ wordpress_mail_relay_port }}"
+      smtp_sasl_auth_enable: "yes"
+      smtp_sasl_password_maps: texthash:/etc/postfix/sasl_passwd
+      smtp_sasl_security_options: noanonymous
+      # TLS or nothing, and the relay's certificate must be valid for its
+      # name, so the password only ever goes to the relay. SES's certificate
+      # matches its regional endpoint's name.
+      smtp_tls_security_level: secure
+      smtp_tls_CAfile: /etc/pki/tls/certs/ca-bundle.crt
+  notify: Restart postfix
+  tags:
+    - mail
+
+- name: Start/enable postfix
+  ansible.builtin.systemd_service:
+    name: postfix.service
+    state: started
+    enabled: true
+  tags:
+    - mail
+
+- name: Let PHP hand mail to postfix (SELinux)
+  # PHP-FPM runs as httpd_t, which may not run sendmail without this. mail()
+  # then just returns false, and the only trace is an AVC denial.
+  ansible.posix.seboolean:
+    name: httpd_can_sendmail
+    state: true
+    persistent: true
+  tags:
+    - mail
+    - selinux

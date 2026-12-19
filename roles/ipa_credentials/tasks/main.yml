@@ -1,0 +1,34 @@
+---
+# IPA_PASSWORD in the environment still works for unattended runs; otherwise
+# ask for it here, so it never has to be typed on the command line
+- name: Check that an IPA admin principal was given
+  ansible.builtin.assert:
+    that: ipaadmin_principal | trim | length > 0
+    fail_msg: "IPA_USER is not set: export it and re-run."
+    quiet: true
+
+- name: Ask for the IPA password
+  ansible.builtin.pause:
+    prompt: "IPA password for {{ ipaadmin_principal }}"
+    echo: false
+  register: ipa_credentials_prompt
+  no_log: true
+  when: ipaadmin_password | length == 0
+
+# pause only runs once per batch, so hand the answer to every host in the play
+- name: Use the IPA password that was typed in
+  ansible.builtin.set_fact:
+    # the name freeipa.ansible_freeipa and roles/people read it under
+    ipaadmin_password: "{{ ipa_credentials_prompt.user_input }}" # noqa var-naming[no-role-prefix]
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  loop: "{{ ansible_play_hosts_all }}"
+  run_once: true
+  no_log: true
+  when: ipa_credentials_prompt is not skipped
+
+- name: Check that an IPA password was given
+  ansible.builtin.assert:
+    that: ipaadmin_password | length > 0
+    fail_msg: "No IPA password was given: type it at the prompt, or export IPA_PASSWORD."
+    quiet: true
